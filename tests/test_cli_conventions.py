@@ -79,6 +79,11 @@ def test_vulnxscan_impure_flag_is_opt_in():
     assert vulnxscan_cli.getargs(["--impure", ".#pkg"]).impure is True
 
 
+def test_vulnxscan_exclude_meta_flag_is_opt_in():
+    assert vulnxscan_cli.getargs([".#pkg"]).exclude_meta is False
+    assert vulnxscan_cli.getargs(["--exclude-meta", ".#pkg"]).exclude_meta is True
+
+
 def test_vulnxscan_rejects_removed_triage_flag(capsys):
     with pytest.raises(SystemExit) as excinfo:
         vulnxscan_cli.getargs(["--triage", ".#pkg"])

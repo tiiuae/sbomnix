@@ -124,13 +124,16 @@ Pass `--skip-osv` to omit OSV API queries. This allows `vulnxscan` to run
 without network access when the Grype database and any Vulnix data are already
 available locally and `--nixprs` is not requesting lookups. Reports
 omit the `osv` scanner column when OSV was not run. For a fully air-gapped
-scan, pre-populate the other scanner data and disable Grype database updates
-with `GRYPE_DB_AUTO_UPDATE=false`.
+scan, pre-populate the other scanner data, disable Grype database updates
+with `GRYPE_DB_AUTO_UPDATE=false`, and pass `--exclude-meta`, since the
+nixpkgs metadata lookup for flakeref targets can fetch flake inputs.
 
 Also, it is worth mentioning that OSV queries without ecosystem are undocumented in the [API specification](https://osv.dev/docs/#tag/api/operation/OSV_QueryAffected) currently.
 
 ### Nix and Grype
 [Grype](https://github.com/anchore/grype) is a vulnerability scanner targeted for container images. It uses the vulnerability data from [a variety of publicly available data sources](https://github.com/anchore/grype#grypes-database). Grype also [supports input from CycloneDX SBOM](https://github.com/anchore/grype#supported-sources) which makes it possible to use Grype with SBOM input from `sbomnix`, thus, allowing Grype scans against Nix targets.
+
+For flakeref targets, `vulnxscan` generates the SBOM with nixpkgs metadata, so Grype uses CPE identifiers from nixpkgs where available, as described in [sbomnix metadata enrichment](./sbomnix_metadata.md). Pass `--exclude-meta` to skip the metadata lookup. Store-path targets have no nixpkgs metadata source, and `vulnxscan --sbom` uses the given SBOM as is.
 
 When the CPE dictionary cannot be loaded, `sbomnix` and `vulnxscan` warn and fall back to less accurate CPE identifiers. Pass `--require-cpe-dictionary` to either command to fail instead when generating an SBOM for vulnerability scanning. This option has no effect when `vulnxscan --sbom` uses an existing SBOM.
 
