@@ -40,6 +40,7 @@ from sbomnix.derivation import load_recursive, target_output_derivers
 from sbomnix.derivers import find_deriver, is_loadable_deriver_path, require_deriver
 from sbomnix.exporters import build_cdx_document, build_spdx_document, write_json
 from sbomnix.meta import Meta, NixpkgsMetaSource
+from sbomnix.package_meta import META_CPE_FALLBACK
 from sbomnix.runtime import (
     load_runtime_closure,
 )
@@ -467,17 +468,18 @@ class SbomBuilder:
         )
 
     def _apply_meta_cpe_overrides(self):
-        """Prefer exact nixpkgs metadata CPEs over heuristic CPEs."""
+        """Prefer exact CPEs, then complete partial metadata when enabled."""
         if self.df_sbomdb is None or "meta_cpe" not in self.df_sbomdb.columns:
             return
         if cols.CPE not in self.df_sbomdb.columns:
             self.df_sbomdb[cols.CPE] = ""
-        meta_cpe = self.df_sbomdb["meta_cpe"].fillna("").astype(str).to_numpy()
-        override_mask = meta_cpe != ""
-        if not bool(np.any(override_mask)):
-            return
-        current_cpe = self.df_sbomdb[cols.CPE].fillna("").astype(str).to_numpy()
-        self.df_sbomdb[cols.CPE] = np.where(override_mask, meta_cpe, current_cpe)
+        meta_cpe = self.df_sbomdb["meta_cpe"].fillna("").astype(str)
+        if META_CPE_FALLBACK in self.df_sbomdb:
+            fallback = self.df_sbomdb.pop(META_CPE_FALLBACK).fillna("")
+            if self.include_cpe:
+                meta_cpe = meta_cpe.mask(meta_cpe.eq(""), fallback)
+        current_cpe = self.df_sbomdb[cols.CPE].fillna("").astype(str)
+        self.df_sbomdb[cols.CPE] = meta_cpe.mask(meta_cpe.eq(""), current_cpe)
 
     def lookup_dependencies(self, drv, uid=cols.STORE_PATH):
         """Return indexed dependency values for one SBOM component."""

@@ -5,7 +5,9 @@
 """Generate CPE (Common Platform Enumeration) identifiers"""
 
 import io
+import re
 import string
+from typing import TypeGuard
 
 from requests import RequestException, Session
 
@@ -59,11 +61,60 @@ _CPE_OVERRIDES = {
 # Characters a CPE 2.3 formatted string may contain unquoted (NISTIR 7695,
 # section 6.2); every other character is quoted with a backslash.
 _CPE_UNQUOTED = frozenset(string.ascii_letters + string.digits + "._-")
+# Check whether metadata literals already conform to CPE formatted-string syntax.
+_CPE_LITERAL = re.compile(rf"(?:[\w.-]|\\[{re.escape(string.punctuation)}])+", re.ASCII)
+_CPE_QUALIFIERS = (
+    "edition",
+    "language",
+    "sw_edition",
+    "target_sw",
+    "target_hw",
+    "other",
+)
 
 
 def _quote_cpe_value(value):
     """Quote a component value for a CPE 2.3 formatted string."""
     return "".join(c if c in _CPE_UNQUOTED else f"\\{c}" for c in value)
+
+
+def _is_cpe_literal(value: object) -> TypeGuard[str]:
+    return (
+        isinstance(value, str)
+        and value != "-"
+        and _CPE_LITERAL.fullmatch(value) is not None
+    )
+
+
+def complete_cpe(parts, package_version):
+    """Generate a versioned fallback from Nixpkgs' formatted CPE parts."""
+    if not isinstance(parts, dict):
+        return ""
+    # Older Nixpkgs revisions set unknown fields to null.
+    parts = {key: value for key, value in parts.items() if value is not None}
+    part = parts.get("part", "a")
+    vendor = parts.get("vendor")
+    product = parts.get("product")
+    if (
+        part not in ("a", "o", "h")
+        or not _is_cpe_literal(vendor)
+        or not _is_cpe_literal(product)
+    ):
+        return ""
+
+    version = parts.get("version")
+    update = parts.get("update", "*")
+    # A concrete update could already be part of the package version.
+    if version is None and update in ("*", "-") and isinstance(package_version, str):
+        version = _quote_cpe_value(package_version.strip())
+    if not _is_cpe_literal(version):
+        return ""
+
+    qualifiers = [parts.get(key, "*") for key in _CPE_QUALIFIERS]
+    fields = [update, *qualifiers]
+    if not all(value in ("*", "-") or _is_cpe_literal(value) for value in fields):
+        return ""
+    return ":".join(("cpe", "2.3", part, vendor, product, version, *fields))
 
 
 ###############################################################################

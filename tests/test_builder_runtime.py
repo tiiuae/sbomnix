@@ -14,6 +14,7 @@ from sbomnix import builder as sbomnix_builder
 from sbomnix.builder import SbomBuilder
 from sbomnix.closure import dependency_rows_to_dataframe
 from sbomnix.meta import NixpkgsMetaSource
+from sbomnix.package_meta import META_CPE_FALLBACK
 from sbomnix.runtime import RuntimeClosure
 
 TARGET_PATH = "/nix/store/11111111111111111111111111111111-target-1.0"
@@ -331,45 +332,41 @@ def test_join_meta_uses_package_component_identity(monkeypatch):
     assert "name_meta" not in builder.df_sbomdb.columns
 
 
-def test_join_meta_cpe_resolution_prefers_exact_nixpkgs_value(monkeypatch):
+@pytest.mark.parametrize("include_cpe", [True, False])
+def test_join_meta_cpe_resolution_applies_matching_metadata(monkeypatch, include_cpe):
+    exact_cpe = "cpe:2.3:a:nixpkgs:target:1.0:*:*:*:*:*:*:*"
+    completed_cpe = "cpe:2.3:a:from_parts:partial:1.0:*:*:*:*:*:*:*"
+    heuristic_cpe = (
+        "cpe:2.3:a:heuristic:target:1.0:*:*:*:*:*:*:*" if include_cpe else ""
+    )
+    paths = [TARGET_DERIVER, "/nix/store/partial.drv", "/nix/store/unknown.drv"]
+    metadata = pd.DataFrame(
+        {
+            cols.STORE_PATH: paths[:2],
+            "meta_cpe": [exact_cpe, ""],
+            META_CPE_FALLBACK: [completed_cpe, completed_cpe],
+        }
+    )
+
     class FakeMeta:
-        def get_package_meta_with_source(self, **kwargs):
-            assert kwargs["components"].equals(builder.df_sbomdb)
-            return (
-                pd.DataFrame(
-                    [
-                        {
-                            cols.STORE_PATH: TARGET_DERIVER,
-                            "meta_cpe": ("cpe:2.3:a:nixpkgs:target:1.0:*:*:*:*:*:*:*"),
-                        }
-                    ]
-                ),
-                NixpkgsMetaSource(method="package-meta-nix"),
-            )
+        def get_package_meta_with_source(self, **_kwargs):
+            return metadata, NixpkgsMetaSource(method="package-meta-nix")
 
     monkeypatch.setattr(sbomnix_builder, "Meta", FakeMeta)
     builder = _builder_double()
-    builder.flakeref = "nixpkgs#target"
-    builder.original_ref = "nixpkgs#target"
+    builder.include_cpe = include_cpe
+    builder.flakeref = builder.original_ref = "nixpkgs#target"
     builder.impure = False
-    builder.df_sbomdb = pd.DataFrame(
-        [
-            {
-                cols.STORE_PATH: TARGET_DERIVER,
-                cols.NAME: "target",
-                cols.PNAME: "target",
-                cols.VERSION: "1.0",
-                cols.CPE: "cpe:2.3:a:heuristic:target:1.0:*:*:*:*:*:*:*",
-                cols.OUTPUTS: [TARGET_PATH],
-            }
-        ]
-    )
+    builder.df_sbomdb = pd.DataFrame({cols.STORE_PATH: paths, cols.CPE: heuristic_cpe})
 
     builder._join_meta()
 
-    assert builder.df_sbomdb[cols.CPE].iloc[0] == (
-        "cpe:2.3:a:nixpkgs:target:1.0:*:*:*:*:*:*:*"
-    )
+    assert builder.df_sbomdb[cols.CPE].to_list() == [
+        exact_cpe,
+        completed_cpe if include_cpe else "",
+        heuristic_cpe,
+    ]
+    assert META_CPE_FALLBACK not in builder.df_sbomdb
 
 
 def test_runtime_target_deriver_comes_from_the_built_target(monkeypatch):

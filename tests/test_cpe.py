@@ -159,6 +159,41 @@ def test_cpe_disabled_returns_empty_string():
     assert generated == ""
 
 
+def test_complete_cpe_preserves_formatted_version_and_qualifiers():
+    parts = {
+        "part": "o",
+        "vendor": "example",
+        "product": r"with\+extras",
+        "version": "2.0",
+        "update": "3",
+        "edition": "server",
+        "language": "en-us",
+        "sw_edition": "enterprise",
+        "target_sw": "linux",
+        "target_hw": "x86",
+        "other": "-",
+    }
+
+    assert cpe.complete_cpe(parts, "2.0p3") == (
+        r"cpe:2.3:o:example:with\+extras:2.0:3:server:en-us:enterprise:linux:x86:-"
+    )
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        {"vendor": "*"},
+        {"product": "foo:bar"},
+        {"update": "3"},
+        {"version": "*"},
+    ],
+)
+def test_complete_cpe_rejects_unusable_parts(parts):
+    assert (
+        cpe.complete_cpe({"vendor": "gnu", "product": "hello", **parts}, "2.12p3") == ""
+    )
+
+
 def test_cpe_uses_canonical_product_identifiers(monkeypatch):
     monkeypatch.setattr(
         cpe,
