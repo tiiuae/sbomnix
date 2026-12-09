@@ -52,10 +52,11 @@ def test_vulnxscan_skip_osv_controls_api_scan(
     assert len(calls) == expected_osv_calls
 
 
+@pytest.mark.parametrize("exclude_meta", [False, True])
 @pytest.mark.parametrize("require_cpe_dictionary", [False, True])
 @pytest.mark.parametrize("impure", [False, True])
 def test_vulnxscan_cleans_generated_tempfiles_on_failure(
-    tmp_path, monkeypatch, require_cpe_dictionary, impure
+    tmp_path, monkeypatch, require_cpe_dictionary, impure, exclude_meta
 ):
     sbom_cdx_path = tmp_path / "generated.cdx.json"
     sbom_csv_path = tmp_path / "generated.csv"
@@ -69,6 +70,7 @@ def test_vulnxscan_cleans_generated_tempfiles_on_failure(
         out="vulns.csv",
         buildtime=False,
         impure=impure,
+        exclude_meta=exclude_meta,
         require_cpe_dictionary=require_cpe_dictionary,
         sbom=False,
         whitelist=None,
@@ -96,7 +98,12 @@ def test_vulnxscan_cleans_generated_tempfiles_on_failure(
 
     def fake_resolve_nix_target(_target, *, buildtime=False, impure=False):
         assert impure is args.impure
-        return sbomnix_cli_utils.ResolvedNixTarget(path="/nix/store/target")
+        return sbomnix_cli_utils.ResolvedNixTarget(
+            path="/nix/store/target",
+            flakeref="path:/flake#target",
+            original_ref=".#target",
+            drv_path="/nix/store/target.drv",
+        )
 
     monkeypatch.setattr(vulnxscan_cli, "resolve_nix_target", fake_resolve_nix_target)
 
@@ -115,7 +122,40 @@ def test_vulnxscan_cleans_generated_tempfiles_on_failure(
 
     assert not sbom_cdx_path.exists()
     assert not sbom_csv_path.exists()
-    assert generated_kwargs["require_cpe_dictionary"] is require_cpe_dictionary
+    assert generated_kwargs == {
+        "prefix": "vulnxscan_",
+        "cdx_suffix": ".json",
+        "include_csv": True,
+        "require_cpe_dictionary": require_cpe_dictionary,
+        "flakeref": "path:/flake#target",
+        "original_ref": ".#target",
+        "target_deriver": "/nix/store/target.drv",
+        "impure": impure,
+        "include_meta": not exclude_meta,
+    }
+
+
+def test_generate_temp_sbom_forwards_builder_options(monkeypatch):
+    class BuilderCalled(Exception):
+        pass
+
+    def fake_sbom_builder(*args, **kwargs):
+        raise BuilderCalled(args, kwargs)
+
+    monkeypatch.setattr(sbomnix_cli_utils, "SbomBuilder", fake_sbom_builder)
+    options = {
+        "require_cpe_dictionary": True,
+        "flakeref": "path:/flake#target",
+        "original_ref": ".#target",
+        "target_deriver": "/nix/store/target.drv",
+        "impure": True,
+        "include_meta": True,
+    }
+
+    with pytest.raises(BuilderCalled) as called:
+        sbomnix_cli_utils.generate_temp_sbom("/nix/store/target", True, **options)
+
+    assert called.value.args == (("/nix/store/target", True), options)
 
 
 def test_generate_temp_sbom_without_csv_returns_only_cdx_path(tmp_path, monkeypatch):
@@ -139,6 +179,7 @@ def test_generate_temp_sbom_without_csv_returns_only_cdx_path(tmp_path, monkeypa
             _buildtime,
             include_meta=False,
             require_cpe_dictionary=False,
+            **_kwargs,
         ):
             assert include_meta is False
             assert require_cpe_dictionary is False
@@ -197,6 +238,7 @@ def test_generate_temp_sbom_cleans_tempfiles_on_generation_failure(
             _buildtime,
             include_meta=False,
             require_cpe_dictionary=False,
+            **_kwargs,
         ):
             assert include_meta is False
             assert require_cpe_dictionary is False
@@ -255,6 +297,7 @@ def test_generate_temp_sbom_cleans_first_tempfile_if_second_creation_fails(
             _buildtime,
             include_meta=False,
             require_cpe_dictionary=False,
+            **_kwargs,
         ):
             assert include_meta is False
             assert require_cpe_dictionary is False

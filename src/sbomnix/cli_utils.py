@@ -125,13 +125,23 @@ def generate_temp_sbom(  # noqa: PLR0913, PLR0917
     cdx_suffix=".cdx.json",
     include_csv=False,
     require_cpe_dictionary=False,
+    *,
+    flakeref=None,
+    original_ref=None,
+    target_deriver=None,
+    impure=False,
+    include_meta=False,
 ):
     """Generate temporary SBOM artifact files for downstream CLI workflows."""
     LOG.info("Generating SBOM for target '%s'", target_path)
     sbom = SbomBuilder(
         target_path,
         buildtime,
-        include_meta=False,
+        flakeref=flakeref,
+        original_ref=original_ref,
+        target_deriver=target_deriver,
+        impure=impure,
+        include_meta=include_meta,
         require_cpe_dictionary=require_cpe_dictionary,
     )
     cdx_path = None

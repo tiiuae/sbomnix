@@ -53,6 +53,12 @@ def getargs(args=None):
     parser.add_argument("--buildtime", help=helps, action="store_true")
     helps = "Run Nix commands with --impure when resolving the target flake"
     parser.add_argument("--impure", help=helps, action="store_true")
+    helps = (
+        "Exclude nixpkgs metadata enrichment (including metadata-derived CPEs) "
+        "and embedded derivation PURLs from the generated SBOM. This option "
+        "has no impact if the scan target is SBOM (ref: --sbom)."
+    )
+    parser.add_argument("--exclude-meta", help=helps, action="store_true")
     helps = "Fail if the generated SBOM's CPE dictionary cannot be loaded"
     parser.add_argument(
         "--require-cpe-dictionary", help=helps, action="store_true", default=False
@@ -166,6 +172,11 @@ def _run(args):
             cdx_suffix=".json",
             include_csv=True,
             require_cpe_dictionary=args.require_cpe_dictionary,
+            flakeref=target.flakeref,
+            original_ref=target.original_ref,
+            target_deriver=target.drv_path,
+            impure=args.impure,
+            include_meta=not args.exclude_meta,
         )
         sbom_cdx_path = sbom_artifact.cdx_path
         sbom_csv_path = sbom_artifact.csv_path
