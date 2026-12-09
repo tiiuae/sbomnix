@@ -151,10 +151,11 @@ Store-path targets skip nixpkgs metadata enrichment because the store path does 
 identify the nixpkgs source that produced it. `--exclude-meta` disables metadata
 enrichment.
 
-When nixpkgs metadata is available, `sbomnix` prefers exact CPE identifiers
-from nixpkgs metadata and falls back to heuristic CPE matching only when no
-exact nixpkgs CPE is present. `--exclude-cpe-matching` disables only the
-heuristic fallback, while `--exclude-meta` disables nixpkgs metadata entirely,
+When nixpkgs metadata is available, `sbomnix` prefers exact CPE identifiers.
+Its heuristic fallback uses a concrete vendor and product from partial
+`meta.identifiers.cpeParts` when available, then falls back to the existing
+package-name lookup. `--exclude-cpe-matching` disables the heuristic fallback,
+while `--exclude-meta` disables nixpkgs metadata entirely,
 including metadata-derived CPEs and embedded derivation PURLs. PURLs then use
 the existing name-and-version fallback. Using both flags results in no CPE output.
 Store-path targets have no nixpkgs metadata source, so `--exclude-cpe-matching`

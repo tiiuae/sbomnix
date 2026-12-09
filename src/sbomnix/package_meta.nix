@@ -391,8 +391,6 @@ let
       metaCPE = safeAttr meta "cpe";
       identifiersCPE = safeAttr identifiers "cpe";
       identifiersV1CPE = safeAttr identifiersV1 "cpe";
-    in
-    {
       cpe =
         if hasNonEmptyString metaCPE then
           metaCPE
@@ -402,9 +400,20 @@ let
           identifiersV1CPE
         else
           null;
+      nestedParts = safeAttr identifiers "cpeParts";
+      versionedParts = safeAttr identifiersV1 "cpeParts";
+      parts = if isAttrs nestedParts && nestedParts != { } then nestedParts else versionedParts;
+    in
+    {
+      inherit cpe;
       possibleCPEs = builtins.filter (
         candidate: isAttrs candidate && safeAttr candidate "cpe" != null
       ) possibleCPEs;
+      cpeParts =
+        if cpe != null || !hasNonEmptyString (safeAttr parts "vendor") then
+          { }
+        else
+          builtins.mapAttrs (_: v: try false (if v == null || builtins.isString v then v else false)) parts;
     };
 
   filteredMeta =
@@ -418,6 +427,7 @@ let
       unfree = meta.unfree or false;
       position = meta.position or null;
       cpe = identifiers.cpe;
+      cpeParts = identifiers.cpeParts;
       possibleCPEs = identifiers.possibleCPEs;
       license = meta.license or { };
       maintainers = builtins.map (maintainer: { email = maintainer.email or ""; }) (

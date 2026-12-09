@@ -750,7 +750,29 @@ def test_package_meta_scans_flake_package_roots_and_preserves_output_metadata(
     assert df_other.empty
 
 
-def test_package_meta_preserves_top_level_possible_cpes(tmp_path, system):
+_PARTIAL_CPE = r"cpe:2.3:a:shadow_project:another_name:1.0\+git:*:*:*:*:*:*:*"
+
+
+@pytest.mark.parametrize(
+    ("identifiers", "extra_parts", "partial_cpe"),
+    [
+        ("", "", ""),
+        ("identifiers", "", _PARTIAL_CPE),
+        ("identifiers.v1", "", _PARTIAL_CPE),
+        # Older Nixpkgs revisions set unknown CPE fields to null.
+        ("identifiers", "version = null; update = null;", _PARTIAL_CPE),
+        ("identifiers", "version = 1;", ""),
+    ],
+)
+def test_package_meta_keeps_guesses_and_completes_partial_cpe(
+    tmp_path, system, identifiers, extra_parts, partial_cpe
+):
+    annotation = ""
+    if identifiers:
+        annotation = (
+            f'meta.{identifiers}.cpeParts = {{ vendor = "shadow_project"; '
+            f'product = "another_name"; {extra_parts} }};'
+        )
     flake = """
 {
   outputs = { self }:
@@ -759,33 +781,36 @@ def test_package_meta_preserves_top_level_possible_cpes(tmp_path, system):
   in
     {
     packages.${system}.shadow = (derivation {
-      name = "shadow-1.0";
+      name = "shadow-1.0+git";
       inherit system;
       builder = "/bin/sh";
       args = [ "-c" "echo out > $out" ];
     }) // {
       pname = "shadow";
-      version = "1.0";
+      version = "1.0+git";
       meta.possibleCPEs = [
         { cpe = "cpe:2.3:a:shadow_project:shadow:1.0:*:*:*:*:*:*:*"; }
       ];
+      __ANNOTATION__
     };
   };
 }
-""".replace("__SYSTEM__", system)
+""".replace("__SYSTEM__", system).replace("__ANNOTATION__", annotation)
     flake_dir = _write_flake(tmp_path, flake)
 
     shadow = _flake_package_identity(flake_dir, "shadow")
     df = package_meta.try_scan_package_meta(
-        [_lookup("shadow-1.0", "shadow", "1.0", [shadow])],
+        [_lookup("shadow-1.0+git", "shadow", "1.0+git", [shadow])],
         flakeref=flake_dir.as_posix(),
         impure=True,
     )
 
     assert df is not None
+    assert df["meta_cpe"].to_list() == [""]
     assert df["meta_possible_cpes"].to_list() == [
         "cpe:2.3:a:shadow_project:shadow:1.0:*:*:*:*:*:*:*"
     ]
+    assert df[package_meta.META_CPE_FALLBACK].to_list() == [partial_cpe]
 
 
 def test_package_meta_ignores_unreadable_identifier_attrs(tmp_path, system):

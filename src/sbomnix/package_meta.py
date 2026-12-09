@@ -28,10 +28,12 @@ from common.flakeref import split_nix_attr_path
 from common.log import LOG
 from common.proc import exec_cmd, nix_cmd
 from sbomnix.artifacts import is_non_package_artifact_name
+from sbomnix.cpe import complete_cpe
 from sbomnix.flake_metadata import normalize_flakeref_for_nix_eval
 
 PACKAGE_META_METHOD = "package-meta-nix"
 META_OUTPUT_PATH = "meta_output_path"
+META_CPE_FALLBACK = "_meta_cpe_fallback"
 
 _META_DERIVATION_PATH = "_meta_derivation_path"
 _RICH_META_COLUMNS = (
@@ -166,16 +168,18 @@ def _metadata_rows(drv):
     out_paths = [path for path in drv.get("outPaths") or [] if path]
     if not drv_path and not out_paths:
         return []
+    version = drv.get("version", "") or ""
     row = {
         cols.STORE_PATH: drv_path,
         cols.NAME: drv.get("name", "") or "",
         cols.PNAME: drv.get("pname", "") or "",
-        cols.VERSION: drv.get("version", "") or "",
+        cols.VERSION: version,
         "meta_homepage": _parse_optional_meta_entry(meta, key="homepage"),
         "meta_unfree": meta.get("unfree", ""),
         "meta_description": meta.get("description", "") or "",
         "meta_position": meta.get("position", "") or "",
         "meta_cpe": _parse_optional_meta_entry(meta, key="cpe"),
+        META_CPE_FALLBACK: complete_cpe(meta.get("cpeParts"), version),
         "meta_possible_cpes": _parse_optional_meta_entry(
             meta.get("possibleCPEs", []),
             key="cpe",
@@ -647,6 +651,7 @@ def package_meta_cache_fingerprint():
             pathlib.Path(__file__),
             package_meta_nix_path(),
             pathlib.Path(__file__).with_name("artifacts.py"),
+            pathlib.Path(__file__).with_name("cpe.py"),
         ]
         h = hashlib.sha256()
         for path in paths:

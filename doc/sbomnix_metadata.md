@@ -67,14 +67,15 @@ nixpkgs metadata does not provide a canonical CPE. The heuristic fallback can
 be disabled with `--exclude-cpe-matching`, while `--exclude-meta` disables
 nixpkgs metadata entirely, including metadata-derived CPEs.
 
-The heuristic itself consults a small curated table of package names whose
-canonical CPE identity cannot be derived from the CPE dictionary, either
-because the name is absent from it or because the product name maps to several
-vendors. Nixpkgs metadata still takes precedence over the curated identity.
+The heuristic uses a concrete vendor and product from `meta.identifiers.cpeParts`
+when available. It preserves supplied CPE fields and uses the package version
+when the parts omit it and the update is unspecified or inapplicable. If the
+parts are unusable, it looks up the package name in a curated table and the CPE
+dictionary.
 
-Nixpkgs may also expose `possibleCPEs` guesses alongside its canonical CPE
-metadata. `sbomnix` keeps those guesses diagnostic-only and does not export them
-as the final component CPE.
+`sbomnix` keeps the Nixpkgs `possibleCPEs` list for diagnostics. Completing a
+CPE from `cpeParts` can produce the same string as one of those guesses while
+preserving the fields supplied by the package.
 
 ## Caching and diagnostics
 
